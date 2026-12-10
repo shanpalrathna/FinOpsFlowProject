@@ -1,0 +1,10 @@
+# Ignore the entire datasets folder and raw data files
+datasets/
+*.csv
+*.parquet
+*.xlsx
+
+# Ignore Jupyter checkpoints and Python cache
+.ipynb_checkpoints/
+__pycache__/
+
