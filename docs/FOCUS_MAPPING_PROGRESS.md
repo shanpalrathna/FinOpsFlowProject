@@ -1,130 +1,238 @@
-# FOCUS 1.0 – Preliminary Provider Mapping Review
+# FOCUS 1.0 – Provider Mapping Progress
 
 **Project:** FinOpsFlow – Cloud Cost Intelligence & Unit Economics Engine  
 **Phase:** Week 2 – FOCUS Normalization  
-**Status:** Initial mapping analysis – In Progress
+**Status:** Mapping Investigation – In Progress  
+**Last Updated:** 19 December 2026
+
+---
 
 ## 1. Objective
 
-The objective of this analysis is to identify how provider-specific AWS and Azure billing fields can be mapped to the standardized FOCUS 1.0 schema.
+The objective of this work is to normalize provider-specific AWS and Azure billing data into a common FOCUS 1.0 schema.
 
-AWS Legacy CUR and Azure billing datasets use different column names, structures, and data representations. A common schema is required to support unified cost analysis and downstream SQL transformations.
+AWS Legacy Cost and Usage Reports (CUR) and Azure Cost Management billing datasets use different field names, structures, pricing conventions, and representations of cost.
 
-This document records the initial mapping investigation and identifies fields requiring further validation.
+This document tracks the source-to-FOCUS mapping investigation, observed data relationships, unresolved questions, and implementation decisions.
+
+The aim is to establish a validated mapping specification before building the normalization pipeline.
 
 ## 2. Source Datasets
 
-### AWS
+### AWS Original Dataset
 
 - Source: Synthetic AWS Legacy CUR-style billing dataset.
-- Record count: 100,000.
-- Column count: 46.
-- Cost source field: `lineItem/UnblendedCost`.
-- Currency field: `lineItem/CurrencyCode`.
-- Account field: `lineItem/UsageAccountId`.
-- Resource field: `lineItem/ResourceId`.
+- Records: 100,000.
+- Columns: 46.
+- Main cost candidate: `lineItem/UnblendedCost`.
+- Currency: `lineItem/CurrencyCode`.
+- Payer account: `bill/PayerAccountId`.
+- Usage account: `lineItem/UsageAccountId`.
+- Resource: `lineItem/ResourceId`.
 - Dataset is synthetic and intended for development and testing.
+- It does not contain all commitment and amortization information needed for a complete real-world EffectiveCost calculation.
 
-### Azure
+### AWS FOCUS Reference Dataset
+
+- Records: 100,000.
+- Columns: 44.
+- Downloaded standardized AWS FOCUS sample.
+- It is a separate dataset from the synthetic AWS CUR dataset.
+- It can support schema inspection and semantic investigation.
+- It must not be treated as a row-level transformation output of the synthetic AWS CUR.
+
+### Azure Original Dataset
 
 - Source: Azure Cost Management actual-cost dataset.
 - File: `EA-Cost-Actual.csv`.
-- Record count: 135,253.
-- Column count: 55.
-- Cost source field: `CostInBillingCurrency`.
-- Currency field: `BillingCurrencyCode`.
-- Account field: `SubscriptionId`.
-- Resource field: `ResourceId`.
+- Records: 135,253.
+- Columns: 55.
+- Cost source: `CostInBillingCurrency`.
+- Currency: `BillingCurrencyCode`.
+- Billing account: `BillingAccountId`.
+- Subscription: `SubscriptionId`.
+- Resource: `ResourceId`.
 
-### Reference Dataset
+### Azure FOCUS Reference Dataset
 
 - File: `EA-Cost-FOCUS_1.0.csv`.
-- Contains 96 columns.
-- Used as a reference for understanding the expected Azure FOCUS structure.
-- It is not being treated as a replacement for independently transforming the raw Azure data.
+- Records: 135,272.
+- Columns: 96.
+- Used as a reference for inspecting the expected Azure FOCUS structure and provider-specific extensions.
+- It is not a replacement for independently transforming the original Azure data.
 
-## 3. Initial Mapping Observations
+## 3. Initial Mapping Decisions
 
-| FOCUS Field | AWS Source | Azure Source | Initial Assessment |
+| FOCUS Field | AWS Source Candidate | Azure Source Candidate | Status |
 |---|---|---|---|
-| BillingAccountId | bill/PayerAccountId | BillingAccountId | Candidate direct mapping |
-| BillingCurrency | lineItem/CurrencyCode | BillingCurrencyCode | Candidate direct mapping |
-| ResourceId | lineItem/ResourceId | ResourceId | Candidate direct mapping |
-| SubAccountId | lineItem/UsageAccountId | SubscriptionId | Candidate direct mapping |
-| SubAccountName | Requires investigation | SubscriptionName | Partial availability |
-| Tags | resourceTags/* | Tags | Requires common tag structure |
-| BilledCost | lineItem/UnblendedCost | CostInBillingCurrency | Requires semantic validation |
-| EffectiveCost | Requires cost treatment logic | Requires cost treatment logic | Not assumed equivalent to BilledCost |
-| ServiceName | product/ProductName | Requires validation | Candidate mapping |
+| BillingAccountId | bill/PayerAccountId | BillingAccountId | Strong candidate |
+| BillingCurrency | lineItem/CurrencyCode | BillingCurrencyCode | Direct candidate |
+| SubAccountId | lineItem/UsageAccountId | SubscriptionId | Direct candidate |
+| SubAccountName | Unavailable in current source | SubscriptionName | Partial availability |
+| ResourceId | lineItem/ResourceId | ResourceId | Direct candidate |
+| Tags | resourceTags/* | Tags | Requires normalization |
+| BilledCost | lineItem/UnblendedCost | CostInBillingCurrency | Requires final semantic validation |
+| EffectiveCost | Requires cost treatment logic | Requires validation | Derived / conditional |
+| ContractedCost | Requires pricing calculation | Requires pricing calculation | Derived |
+| ContractedUnitPrice | lineItem/UnblendedRate candidate | UnitPrice candidate | Requires validation |
+| ListCost | Pricing information required | Pricing information required | Derived |
+| ListUnitPrice | pricing/publicOnDemandRate candidate | Requires validation | Requires validation |
+| ConsumedQuantity | lineItem/UsageAmount | Quantity | Direct candidate |
+| ConsumedUnit | Requires unit validation | UnitOfMeasure | Requires normalization |
+| PricingQuantity | Requires unit/pricing logic | Requires unit/pricing logic | Derived / conditional |
+| PricingUnit | pricing/unit | UnitOfMeasure | Requires normalization |
+| RegionId | product/region | ResourceLocation | Requires standardization |
+| RegionName | product/region lookup | ResourceLocation | Requires standardization |
+| ServiceName | product/ProductName | MeterCategory candidate | Requires validation |
 | ServiceCategory | product/productFamily | ConsumedService | Requires normalization |
-| RegionId | product/region | ResourceLocation | Candidate mapping |
-| RegionName | product/region | ResourceLocation | Requires standardized naming |
-| PricingUnit | pricing/unit | UnitOfMeasure | Requires unit validation |
 
-## 4. Mapping Issues Identified
+These are initial decisions, not a declaration that every mapping is FOCUS-compliant.
 
-### Cost Fields
+## 4. Cost Field Investigation
 
-BilledCost and EffectiveCost must be treated as distinct concepts.
+The following cost concepts must remain separate:
 
-The source cost fields need to be examined against the FOCUS definitions and the project's specified mapping requirement before the final transformation is implemented.
+- `BilledCost`: Cost associated with the billed charge.
+- `EffectiveCost`: Cost attributed to usage, including applicable commitment amortization.
+- `ContractedCost`: Cost calculated using the contracted unit price and pricing quantity.
+- `ListCost`: Cost calculated using the list unit price and pricing quantity.
+- `ContractedUnitPrice`: Negotiated unit price.
+- `ListUnitPrice`: Published list unit price.
+
+The FOCUS calculation relationship to validate is:
+
+`ContractedCost = ContractedUnitPrice × PricingQuantity`
+
+`ListCost = ListUnitPrice × PricingQuantity`
+
+ConsumedQuantity and PricingQuantity must not automatically be treated as interchangeable.
+
+### Azure Observations
+
+The original Azure Actual dataset exhibits the following relationship:
+
+`Quantity × EffectivePrice = CostInBillingCurrency`
+
+This relationship was verified across the 135,253 original records.
+
+The aggregate Azure `CostInBillingCurrency` and FOCUS `BilledCost` totals match.
+
+However, the Azure FOCUS reference dataset contains rows where BilledCost and EffectiveCost differ. Reservation-related usage and purchase records require separate investigation.
+
+The reference output also shows a potential unit-scaling inconsistency in some pricing fields. This must be investigated before using its ContractedCost values as a calculation reference.
+
+### AWS Observations
+
+The AWS FOCUS reference sample is independent of the synthetic AWS CUR dataset.
+
+Consequently, row-level comparison between these two files cannot establish the transformation formula.
+
+The AWS reference sample contains substantial differences between BilledCost and EffectiveCost. These differences must be investigated using the relevant FOCUS definitions and source metadata.
+
+The synthetic AWS CUR does not provide all the commitment information required for a full amortization-aware EffectiveCost calculation.
+
+The project brief's example mapping of `lineItem/UnblendedCost` to EffectiveCost must be documented and clarified as a project-specific implementation assumption before finalizing the cost transformation.
+
+## 5. Unit and Pricing Investigation
+
+Unit conversion is a priority before validating cost equations.
+
+The investigation must cover:
+
+- ConsumedQuantity and ConsumedUnit.
+- PricingQuantity and PricingUnit.
+- ContractedUnitPrice and ListUnitPrice.
+- Azure units such as `1M`, `10K`, GB and other usage units.
+- AWS pricing/unit and usage quantity.
+- Unit conversion factors and price scaling.
+- Differences between source units and normalized FOCUS units.
+
+A unit conversion reference table will be maintained separately.
+
+No cost equation should be accepted solely because it matches a subset of rows without checking the associated units.
+
+## 6. Other Mapping Issues
+
+### Account Fields
+
+- AWS `bill/PayerAccountId` is the BillingAccountId candidate.
+- AWS `lineItem/UsageAccountId` is the SubAccountId candidate.
+- Azure `BillingAccountId` and `SubscriptionId` are separate identifiers.
+- Missing account names must remain unavailable unless a reliable lookup source exists.
 
 ### Geographic Fields
 
-AWS AvailabilityZone should not be used as a direct replacement for RegionId or RegionName.
+- AWS `product/region` is the appropriate region source candidate.
+- AWS `lineItem/AvailabilityZone` represents availability-zone information, not RegionId.
+- Azure `ResourceLocation` requires canonical region normalization.
 
-The AWS product/region field is a more appropriate starting point for regional information.
+### Provider and Publisher Fields
 
-Azure ResourceLocation also requires standardization.
+ProviderName, PublisherName and InvoiceIssuerName are different concepts.
 
-### Resource and Service Fields
+They must be mapped independently using their definitions and source values.
 
-ResourceType cannot reliably be inferred by combining MeterCategory, ProductName, and other fields without establishing clear transformation rules.
+### Service and Resource Fields
 
-ServiceName and ServiceCategory must be mapped according to their meanings rather than simply matching similar column names.
+- ServiceName and ServiceCategory require separate normalization rules.
+- ResourceType must not be inferred through arbitrary combinations of product and meter fields.
+- ResourceName may be obtained from a reliable resource name or tag when available.
+- ResourceId should preserve the original resource identifier.
 
-### Pricing Fields
+### SKU and Pricing Fields
 
-ListCost, ListUnitPrice, ContractedCost, and ContractedUnitPrice require further investigation.
+- AWS `pricing/RateId` and `pricing/RateCode` are candidates requiring semantic validation.
+- Azure MeterId and PartNumber require individual investigation.
+- SkuId and SkuPriceId must not be assigned merely because source columns have similar names.
 
-Unavailable pricing information must not be replaced with fabricated values.
+### Charge and Commitment Fields
 
-### Account and Provider Fields
+ChargeCategory and ChargeClass require explicit source-value normalization.
 
-BillingAccountName, ProviderName, PublisherName, InvoiceIssuerName, and SubAccountType require individual semantic checks.
+Commitment-related fields must be mapped only where reliable source information exists.
 
-Fields with similar-looking values must not be assumed to represent the same business concept.
+### Tags
 
-## 5. Initial Data Quality Considerations
+Azure Tags and AWS resourceTags/* must be converted into a common representation while preserving their original keys and values.
 
-- Preserve missing values where the source does not provide an applicable value.
-- Do not automatically replace missing cost or pricing values with zero.
-- Preserve negative cost records such as credits and refunds.
-- Standardize date and timestamp fields carefully.
-- Preserve account identifiers as strings.
-- Normalize provider-specific tags into a consistent structure.
-- Retain the original provider identity in the standardized output.
-- Record derived values and their transformation logic.
+## 7. Data Quality and Transformation Rules
 
-## 6. Current Limitations
+- Preserve missing values when the source does not provide applicable information.
+- Distinguish null values from actual zero values.
+- Preserve negative charges, credits, refunds and adjustments.
+- Keep account and resource identifiers as strings.
+- Standardize dates, timestamps and time zones.
+- Standardize currencies and numeric data types.
+- Avoid fabricating missing pricing or resource information.
+- Record every derived field and its calculation logic.
+- Retain provider identity and source lineage.
+- Keep provider-specific extension fields separate from the common FOCUS schema.
 
-This is an initial mapping investigation based on the available source fields and a subset of FOCUS columns.
+## 8. Current Limitations
 
-The complete 96-column Azure reference schema still needs to be inspected.
+- The complete standard FOCUS mapping matrix is not yet finalized.
+- Unit conversion rules require investigation.
+- AWS reference data is not a row-level match for the synthetic AWS CUR.
+- AWS EffectiveCost treatment requires clarification.
+- Some Azure reference pricing fields require further validation.
+- Provider, publisher, service, resource and SKU mappings still need semantic review.
+- No claim of complete FOCUS compliance is being made at this stage.
 
-Some AWS and Azure fields require additional investigation before their mappings can be finalized.
+## 9. Next Steps
 
-No final claim of complete FOCUS compliance is being made at this stage.
+1. Inspect all 96 Azure FOCUS reference columns.
+2. Separate standard FOCUS fields from Azure-specific extensions.
+3. Inspect the 44 AWS FOCUS reference columns.
+4. Complete the standard FOCUS source-to-target mapping matrix.
+5. Validate all cost fields and their calculation relationships.
+6. Build the unit conversion reference table.
+7. Resolve provider, account, region, service, resource and SKU mapping questions.
+8. Define explicit transformation rules for derived fields.
+9. Identify unavailable fields and document null-handling rules.
+10. Begin AWS and Azure normalization independently.
+11. Validate both outputs against the common FOCUS schema.
+12. Document assumptions, exceptions and validation results.
 
-## 7. Next Steps
+---
 
-1. Inspect the complete Azure FOCUS reference schema.
-2. Compare the reference columns against the raw Azure billing dataset.
-3. Inspect the downloaded AWS FOCUS reference dataset.
-4. Compare AWS reference fields against the synthetic AWS Legacy CUR dataset.
-5. Complete the provider-to-FOCUS mapping matrix.
-6. Define transformations for derived and unavailable fields.
-7. Implement AWS and Azure normalization independently.
-8. Validate both outputs against the common FOCUS schema.
-
-**Conclusion:** The initial mapping investigation establishes a foundation for Week 2 normalization. Further schema inspection and semantic validation are required before implementing the final transformation pipeline.
+**Conclusion:** Initial investigation has established a foundation for AWS and Azure FOCUS normalization. The next stage focuses on resolving unit, cost and semantic mapping questions before implementing the final provider-specific transformations.
