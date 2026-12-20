@@ -233,6 +233,95 @@ Azure Tags and AWS resourceTags/* must be converted into a common representation
 11. Validate both outputs against the common FOCUS schema.
 12. Document assumptions, exceptions and validation results.
 
----
+## 10. Mapping Workbook – Initial Structure and Schema Investigation
+
+**Date:** 20 December 2026  
+**Status:** Initial mapping workbook prepared – In Progress
+
+### 10.1 Mapping Workbook Structure
+
+A mapping workbook was prepared to organize the AWS and Azure source-to-FOCUS investigation.
+
+The workbook contains the following columns:
+
+- FOCUS Columns
+- Azure Source
+- AWS Source
+- Mapping Type
+- Transformation Logic
+- Validation
+- Meaning
+
+The Meaning column records the definitions of the corresponding FOCUS fields to support semantic mapping decisions rather than relying only on similar column names.
+
+### 10.2 FOCUS Field Inventory
+
+The workbook currently contains 97 FOCUS entries, including standard FOCUS fields and Azure-specific extension fields.
+
+The standard fields and provider-specific extensions are being considered separately.
+
+Azure-specific extension fields use the `x_` prefix and provide additional provider-specific billing information.
+
+These extension fields must be distinguished from the common FOCUS schema when preparing the unified AWS and Azure output.
+
+### 10.3 Initial Mapping Work
+
+Initial source-column candidates have been recorded for several fields.
+
+Examples include:
+
+| FOCUS Field | Azure Candidate | AWS Candidate | Initial Mapping Type |
+|---|---|---|---|
+| BillingCurrency | BillingCurrencyCode | lineItem/CurrencyCode | Direct |
+| BillingPeriodStart | BillingPeriodStartDate | bill/BillingPeriodStartDate | Direct |
+| BillingPeriodEnd | BillingPeriodEndDate | bill/BillingPeriodEndDate | Direct |
+| ChargeDescription | ProductName | lineItem/LineItemDescription | Direct candidate |
+| ConsumedQuantity | Quantity | lineItem/UsageAmount | Direct candidate |
+| ResourceId | ResourceId | lineItem/ResourceId | Direct candidate |
+| SubAccountId | SubscriptionId | lineItem/UsageAccountId | Direct |
+
+These mappings are preliminary and require validation against field definitions, data types and actual source values.
+
+### 10.4 Schema Ordering Observation
+
+During the investigation, an important structural difference was observed in the Azure FOCUS reference dataset.
+
+Provider-specific extension columns are included alongside the standard FOCUS fields rather than necessarily appearing only at the end of the file.
+
+Consequently, the positions of corresponding columns differ between the original Azure dataset, Azure FOCUS reference dataset and AWS datasets.
+
+Column positions must not be used to establish mappings.
+
+All transformations should identify columns by their actual names and explicitly construct the target FOCUS schema.
+
+### 10.5 Transformation and Validation Planning
+
+The workbook includes separate fields for Mapping Type, Transformation Logic and Validation.
+
+The following mapping classifications are being used:
+
+- Direct: Source value can be transferred without a semantic transformation.
+- Derived: Target value must be calculated from other fields.
+- Normalized: Source representation requires standardization.
+- Conditional: Mapping applies only when specific conditions are satisfied.
+- Candidate: Potential source mapping that has not yet been validated.
+- Unavailable: No reliable source information is currently available.
+
+Mapping status and transformation logic will be updated as the investigation progresses.
+
+### 10.6 Outstanding Investigation
+
+The following work remains:
+
+1. Verify all standard FOCUS field definitions.
+2. Identify and separate Azure-specific extension columns.
+3. Complete AWS and Azure source-column identification.
+4. Investigate cost-field relationships and unit conversions.
+5. Define transformation logic for derived fields.
+6. Validate direct and conditional mappings using actual records.
+7. Document unavailable fields and null-handling rules.
+8. Finalize the common FOCUS output schema.
+
+**Conclusion:** The initial mapping workbook establishes a structured reference for the provider-to-FOCUS investigation. Further semantic validation and transformation analysis are required before the mapping decisions can be considered final.
 
 **Conclusion:** Initial investigation has established a foundation for AWS and Azure FOCUS normalization. The next stage focuses on resolving unit, cost and semantic mapping questions before implementing the final provider-specific transformations.
