@@ -322,6 +322,132 @@ The following work remains:
 7. Document unavailable fields and null-handling rules.
 8. Finalize the common FOCUS output schema.
 
-**Conclusion:** The initial mapping workbook establishes a structured reference for the provider-to-FOCUS investigation. Further semantic validation and transformation analysis are required before the mapping decisions can be considered final.
+## 11. Mapping Workbook – Detailed Mapping and Transformation Investigation
 
-**Conclusion:** Initial investigation has established a foundation for AWS and Azure FOCUS normalization. The next stage focuses on resolving unit, cost and semantic mapping questions before implementing the final provider-specific transformations.
+**Date:** 22 December 2026  
+**Status:** Mapping logic under development – In Progress
+
+### 11.1 Workbook Expansion
+
+The mapping workbook has been expanded to include 97 FOCUS entries, covering standard FOCUS fields, Azure-specific extensions and additional account-related fields.
+
+The workbook now includes:
+
+- FOCUS column names.
+- Azure source-column candidates.
+- AWS source-column candidates.
+- Mapping classification.
+- Proposed transformation logic.
+- Validation status.
+- FOCUS field definitions and meanings.
+
+This structure is intended to maintain a clear distinction between source identification, transformation requirements and validation.
+
+### 11.2 Azure Identifier Transformations
+
+Two Azure identifier transformations have been identified for investigation:
+
+**BillingAccountId**
+
+The Azure source `BillingAccountId` contains the account identifier without the complete FOCUS identifier prefix.
+
+Proposed transformation:
+
+`/providers/Microsoft.Billing/billingAccounts/` + `BillingAccountId`
+
+**SubAccountId**
+
+The Azure source `SubscriptionId` requires the subscription resource prefix.
+
+Proposed transformation:
+
+`/subscriptions/` + `SubscriptionId`
+
+These transformations require validation against the supplied Azure FOCUS reference output before implementation.
+
+### 11.3 Charge Period Boundaries
+
+The Azure source `Date` represents a daily billing period.
+
+The FOCUS `ChargePeriodStart` is inclusive, while `ChargePeriodEnd` is exclusive.
+
+Proposed Azure transformation:
+
+- ChargePeriodStart = Date
+- ChargePeriodEnd = Date + 1 day
+
+AWS already provides separate usage start and end timestamps through `lineItem/UsageStartDate` and `lineItem/UsageEndDate`.
+
+The transformation must preserve the original timestamp semantics and avoid unnecessary changes to AWS values.
+
+### 11.4 Consumed Unit Standardization
+
+Separate preliminary SQL normalization rules have been drafted for Azure and AWS.
+
+Azure source field: `UnitOfMeasure`
+
+AWS source field: `pricing/unit`
+
+The proposed standardization covers storage, compute, time, request and quantity-based units.
+
+Examples include:
+
+- `1 GB` → `GB`
+- `1 GB/Month` → `GB-Month`
+- `1 GB Hour` → `GB-Hour`
+- `1 Hour` → `Hours`
+- `1M`, `1K`, `10K` → standardized quantity units, subject to scale validation.
+- `GB-Mo` → `GB-Month`
+- `vCPU-Hours` → `vCPU-Hour`
+- `Hrs` → `Hours`
+
+These are preliminary rules. Unit labels must be standardized without losing the original measurement scale.
+
+A separate unit conversion reference is required before validating pricing and cost calculations.
+
+### 11.5 Commitment Discount Investigation
+
+The workbook identifies conditional mapping candidates for commitment-related fields.
+
+Azure candidates include:
+
+- `CommitmentDiscountType`
+- `benefitId`
+- `benefitName`
+- `PricingMode`
+
+AWS candidates include `pricing/term`.
+
+The proposed interpretation distinguishes usage-based commitments from spend-based commitments.
+
+The synthetic AWS dataset currently does not contain Reservation or Savings Plan terms. These fields must not be populated with invented commitment information.
+
+Further investigation is required to validate commitment category, type, status and identifier relationships.
+
+### 11.6 Resource Identifier Investigation
+
+The Azure source `ResourceId` is a candidate for direct mapping to FOCUS `ResourceId`.
+
+The AWS source `lineItem/ResourceId` is also a candidate.
+
+However, the synthetic AWS resource identifier format differs from the Azure format.
+
+The identifiers must be inspected for consistency and preserved without assuming that provider-specific resource paths are interchangeable.
+
+### 11.7 Schema and Mapping Implementation Considerations
+
+- Column mapping must use column names rather than column positions.
+- Azure-specific `x_` extension columns must be separated from standard FOCUS fields.
+- AWS and Azure transformations must be developed independently.
+- Provider-specific identifiers must retain their original meaning.
+- Prefix additions must be applied consistently and must not create duplicate prefixes.
+- Unit standardization and numerical unit conversion must be treated as separate operations.
+- Missing commitment information must remain unavailable.
+- Proposed SQL transformations must be validated using representative records before full execution.
+
+### 11.8 Outstanding Validation Work
+
+1. Validate BillingAccountId and SubAccountId prefixes against Azure FOCUS reference values.
+2. Confirm
+
+**Conclusion:** The initial mapping workbook establishes a structured reference for the provider-to-FOCUS investigation. Further semantic validation and transformation analysis are required before the mapping decisions can be considered final.
