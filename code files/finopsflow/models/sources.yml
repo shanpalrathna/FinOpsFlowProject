@@ -1,0 +1,10 @@
+version: 2
+
+sources:
+  - name: finops_raw
+    description: "Unified FOCUS billing data stored in DuckDB."
+    schema: main
+
+    tables:
+      - name: focus_billing
+        description: "10M-row FOCUS benchmark dataset."
